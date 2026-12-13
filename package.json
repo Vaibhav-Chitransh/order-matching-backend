@@ -1,0 +1,21 @@
+{
+  "name": "order-matching-backend",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun index.ts",
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@types/express": "^5.0.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}
