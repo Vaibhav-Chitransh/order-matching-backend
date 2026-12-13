@@ -20,7 +20,7 @@ interface User {
     dashboard: Dashboard
 }
 
-const users : User[] = [{
+const USERS : User[] = [{
     id: 1,
     username: "vaibhav",
     dashboard: {
@@ -44,8 +44,19 @@ interface Order {
     userId: number
 }
 
-const bids : Order[] = [];
-const asks : Order[] = [];
+const BIDS : Order[] = [];
+const ASKS : Order[] = [];
+
+app.use(express.json());
+
+app.get('/dashboard', (req : Request, res : Response) => {
+    const username = req.body.username;
+
+    const user = USERS.find((user) => user.username === username);
+    if(!user) return res.status(404).json({message: "User with this username doesn't exist"});
+    
+    return res.status(200).json({dashboard: user.dashboard});
+})
 
 app.listen(PORT, () => {
     console.log(`Server is running on port: ${PORT}`);
