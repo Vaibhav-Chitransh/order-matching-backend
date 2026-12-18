@@ -157,9 +157,12 @@ app.post('/limit', (req : Request, res : Response) => {
         const currentBalance = user.dashboard.balance;
         if(currentBalance < price * quantity) return res.status(400).json({message: "Insufficient Balance, Order can't be placed!!"});
 
-        fillOrder()
+        fillOrder(user, price, quantity, "BUY");
     } else {
+        const currentQuantity = user.dashboard.quantity;
+        if(currentQuantity < quantity) return res.status(400).json({message: "Insufficient Quantity, Order can't be placed!!"});
 
+        fillOrder(user, price, quantity, "SELL");
     }
 })
 
