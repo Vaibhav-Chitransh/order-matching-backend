@@ -11,7 +11,9 @@ const TICKER = "BTC";
 interface Dashboard {
     ticker: string,
     quantity: number,
-    balance: number
+    balance: number,
+    reservedQuantity: number,
+    reservedBalance: number
 }
 
 interface User {
@@ -26,7 +28,9 @@ const USERS : User[] = [{
     dashboard: {
         ticker: TICKER,
         quantity: 10,
-        balance: 1000
+        balance: 1000,
+        reservedQuantity: 0,
+        reservedBalance: 0
     }
 }, {
     id: 2,
@@ -34,7 +38,9 @@ const USERS : User[] = [{
     dashboard: {
         ticker: TICKER,
         quantity: 6,
-        balance: 1400
+        balance: 1400,
+        reservedQuantity: 0,
+        reservedBalance: 0
     }
 }]
 
@@ -48,6 +54,23 @@ type Side = "BUY" | "SELL";
 
 const BIDS : Order[] = [];
 const ASKS : Order[] = [];
+
+function reserveAssets(user : User, price : number, quantity : number, side : Side) {
+    if(side === "BUY") {
+        let requiredBalance = price * quantity;
+        if(user.dashboard.balance < requiredBalance) return false;
+
+        user.dashboard.balance -= requiredBalance;
+        user.dashboard.reservedBalance += requiredBalance;
+    } else {
+        if(user.dashboard.quantity < quantity) return false;
+
+        user.dashboard.quantity -= quantity;
+        user.dashboard.reservedQuantity += quantity;
+    }
+
+    return true;
+}
 
 function putOrderInOrderbook(price : number, quantity : number, orderbook : Order[], side : Side, userId : number) {
     let low = 0;
@@ -136,6 +159,7 @@ app.get('/dashboard', (req : Request, res : Response) => {
     return res.status(200).json({dashboard: user.dashboard});
 })
 
+
 app.post('/limit', (req : Request, res : Response) => {
     const username : string = req.body.username;
     const price : number = parseInt(req.body.price);
@@ -145,20 +169,20 @@ app.post('/limit', (req : Request, res : Response) => {
     const user = USERS.find((user) => user.username === username);
     if(!user) return res.status(404).json({message: "User with this username doesn't exist"});
 
-    if(side === "BUY") {
-        const currentBalance = user.dashboard.balance;
-        if(currentBalance < price * quantity) return res.status(400).json({message: "Insufficient Balance, Order can't be placed!!"});
+    if(side !== "BUY" && side !== "SELL") return res.status(400).json({message: "Invalid order side"});
 
-        fillOrder(user, price, quantity, "BUY");
-        res.status(201).json({BIDS, ASKS});
-    } else {
-        const currentQuantity = user.dashboard.quantity;
-        if(currentQuantity < quantity) return res.status(400).json({message: "Insufficient Quantity, Order can't be placed!!"});
+    if(!Number.isFinite(price) || !Number.isFinite(quantity) || price <= 0 || quantity <= 0) return res.status(400).json({message: "Invalid price or quantity"});
 
-        fillOrder(user, price, quantity, "SELL");
-        res.status(201).json({BIDS, ASKS});
+    const isReserved = reserveAssets(user, price, quantity, side);
+
+    if(!isReserved) {
+        return res.status(400).json({message: side === "BUY" ? "Insufficient Balance, Order can't be placed!!" : "Insufficient Quantity, Order can't be placed!!"});
     }
+
+    fillOrder(user, price, quantity, side);
+    return res.status(201).json({BIDS, ASKS});
 })
+
 
 app.listen(PORT, () => {
     console.log(`Server is running on port: ${PORT}`);
