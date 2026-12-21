@@ -94,6 +94,7 @@ function putOrderInOrderbook(price : number, quantity : number, orderbook : Orde
 }
 
 
+
 function fillOrder(user : User, price : number, quantity : number, side : Side) {
     let orderbook = side === "BUY" ? ASKS : BIDS;
     let ownOrderbook = side === "BUY" ? BIDS : ASKS;
@@ -101,34 +102,48 @@ function fillOrder(user : User, price : number, quantity : number, side : Side) 
     let remainingQuantity = quantity;
 
     while(remainingQuantity > 0 && orderbook.length > 0) {
+        let bestOrderIndex = -1;
 
-        let bestOrder = orderbook[orderbook.length - 1];
+        // find the best order which doesn't belong to the same user
+        for(let i = orderbook.length - 1; i >= 0; i--) {
+            if(orderbook[i].userId !== user.id) {
+                bestOrderIndex = i;
+                break;
+            }
+        }
+
+        // no eligible order found
+        if(bestOrderIndex === -1) break;
+
+        let bestOrder = orderbook[bestOrderIndex];
 
         // check whether order can be filled
         if(side === "BUY" && bestOrder.price > price) break;
         if(side === "SELL" && bestOrder.price < price) break;
 
-        // check whether both orders belong to same user
-        if(bestOrder.userId === user.id) break;
-
         let bestOrderUser = USERS.find((user) => user.id === bestOrder.userId);
-
         if(!bestOrderUser) throw new Error("User not found");
 
-        let tradedQuantity = Math.min(remainingQuantity, bestOrder.quantity);
-        let executionPrice = bestOrder.price;
+        let bestOrderPrice = bestOrder.price;
+        let bestOrderQuantity = bestOrder.quantity;
 
+        let tradedQuantity = Math.min(remainingQuantity, bestOrderQuantity);
+        let transactionValue = bestOrderPrice * tradedQuantity;
+
+        // execute BUY order
         if(side === "BUY") {
-            user.dashboard.balance -= (executionPrice * tradedQuantity);
+            user.dashboard.reservedBalance -= (price * tradedQuantity);
+            user.dashboard.balance += ((price - bestOrderPrice) * tradedQuantity);
             user.dashboard.quantity += tradedQuantity;
 
-            bestOrderUser.dashboard.quantity -= tradedQuantity;
-            bestOrderUser.dashboard.balance += (executionPrice * tradedQuantity);
+            bestOrderUser.dashboard.reservedQuantity -= tradedQuantity;
+            bestOrderUser.dashboard.balance += transactionValue;
         } else {
-            user.dashboard.balance += (executionPrice * tradedQuantity);
-            user.dashboard.quantity -= tradedQuantity;
+            // execute SELL order
+            user.dashboard.reservedQuantity -= tradedQuantity;
+            user.dashboard.balance += transactionValue;
 
-            bestOrderUser.dashboard.balance -= (executionPrice * tradedQuantity);
+            bestOrderUser.dashboard.reservedBalance -= transactionValue;
             bestOrderUser.dashboard.quantity += tradedQuantity;
         }
 
@@ -137,15 +152,33 @@ function fillOrder(user : User, price : number, quantity : number, side : Side) 
 
         // remove completely filled order
         if(bestOrder.quantity === 0) {
-            orderbook.pop();
+            orderbook.splice(bestOrderIndex, 1);
         }
     }
 
-    // put remaining quantity in orderbook
-    if(remainingQuantity > 0) {
-        putOrderInOrderbook(price, remainingQuantity, ownOrderbook, side, user.id);
+    // check whether remaining order will cause self-trading
+    let hasSelfMatch = orderbook.some((order) => {
+        return order.userId === user.id &&
+            (side === "BUY" ? order.price <= price : order.price >= price);
+    });
+
+    // release remaining reservation if incoming order would self-match
+    if(remainingQuantity > 0 && hasSelfMatch) {
+        if(side === "BUY") {
+            user.dashboard.reservedBalance -= (price * remainingQuantity);
+            user.dashboard.balance += (price * remainingQuantity);
+        } else {
+            user.dashboard.reservedQuantity -= remainingQuantity;
+            user.dashboard.quantity += remainingQuantity;
+        }
+
+        return;
     }
+
+    // put remaining quantity in orderbook
+    if(remainingQuantity > 0) putOrderInOrderbook(price, remainingQuantity, ownOrderbook, side, user.id);
 }
+
 
 
 app.use(express.json());
